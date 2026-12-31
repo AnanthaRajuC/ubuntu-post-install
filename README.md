@@ -10,6 +10,22 @@ Post-installation Shell Script for Ubuntu.
 - Run the script with the ```bash``` command.
   - ```sudo bash ubuntu-post-install.sh```
 
+## Tested releases
+
+The script was run twice on each release, in a fresh container, by a normal user with `sudo`.
+
+| Checked | 22.04 | 24.04 | 26.04 |
+| --- | --- | --- | --- |
+| All apt tools and Chrome installed | yes | yes | yes |
+| Python virtual environment can be created | yes | yes | yes |
+| `docker compose` is available | yes | yes | yes |
+| System information tool | `neofetch` | `neofetch` | `fastfetch` |
+| Alias added once, to the user and not root | yes | yes | yes |
+| Log and `Downloads` owned by the user | yes | yes | yes |
+| Default shell and groups unchanged | yes | yes | yes |
+
+Containers cannot run snaps, so the `htop`, `bpytop` and `cpufetch` installs were not covered.
+
 ## Reporting Issues/Suggest Improvements
 
 This Project uses GitHub's integrated issue tracking system to record bugs and feature requests. If you want to raise an issue, please follow the recommendations below:
