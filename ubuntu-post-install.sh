@@ -10,24 +10,29 @@
 #                                                                                                #
 # Legal Preamble:                                                                                #
 #                                                                                                #
-# This script is free software; you can redistribute it and/or modify it under                   #
-# the terms of the GNU General Public License as published by the Free Software                  #
-# Foundation; version 3.                                                                         #
-#                                                                                                #
-# This script is distributed in the hope that it will be useful, but WITHOUT                     #
-# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS                  #
-# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more                         #
-# details.                                                                                       #
+# This script is released under the MIT License. See the LICENSE file in this repository.        #
 ##################################################################################################
 
+# Under sudo, HOME is /root, so look up the person who actually ran the script.
+TARGET_USER=${SUDO_USER:-$(id -un)}
+TARGET_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
+
 # Log Location on system.
-LOG_LOCATION=~/Downloads
-exec > >(tee -i $LOG_LOCATION/post-install-script.log)
+LOG_LOCATION=$TARGET_HOME/Downloads
+# Create the folder and log as that user, so they are not left owned by root.
+sudo -u "$TARGET_USER" mkdir -p "$LOG_LOCATION"
+sudo -u "$TARGET_USER" touch "$LOG_LOCATION/post-install-script.log"
+exec > >(tee -i "$LOG_LOCATION/post-install-script.log")
 exec 2>&1
 
 c='\e[32m' # Coloured echo (Green)
 y=$'\033[38;5;11m' # Coloured echo (yellow)
 r='tput sgr0' #Reset colour after echo
+
+# Note what fails, so the script can say so at the end.
+FAILED=()
+install() { sudo apt-get install -y "$@" || FAILED+=("$*"); }
+install_snap() { sudo snap install "$1" || FAILED+=("$1 (snap)"); }
 
 #Display Banner
 if [[ ! -z $(which figlet) ]]; then
@@ -49,78 +54,91 @@ for i in `seq 5 -1 1` ; do echo -ne "$i\rThe setup will start in..." ; sleep 1 ;
 
 echo -e "${c}Log Location should be: [ $LOG_LOCATION ]"
 
-cd ~
+cd "$TARGET_HOME"
+
+echo -e "${c}\nRefreshing package lists."; $r
+sudo apt-get update
 
 echo -e "${c}\nRemoving unwanted packages."; $r
 sudo apt autoremove -y
 
 
 echo -e "${c}htop - An interactive process viewer."; $r
-sudo snap install htop
+install_snap htop
 
 
 echo -e "${c}bpytop - Linux/OSX/FreeBSD resource monitor."; $r
-sudo snap install bpytop
+install_snap bpytop
 
 
 echo -e "${c}cpufetch - Simple yet fancy CPU architecture fetching tool."; $r
-sudo snap install cpufetch
+install_snap cpufetch
 
 
-echo -e "${c}neofetch - A command-line system information tool written in bash 3.2+"; $r
-sudo apt install neofetch -y
+echo -e "${c}fastfetch or neofetch - A command-line system information tool."; $r
+if apt-cache show fastfetch >/dev/null 2>&1; then install fastfetch; else install neofetch; fi
 
 
 echo -e "${c}bat - A cat(1) clone with syntax highlighting and Git integration."; $r
-sudo apt install bat -y
+install bat
 
 echo -e "${c}Adding batcat alias."; $r
-if ! grep -q "alias cat='batcat'" ".bashrc"; then echo "alias cat='batcat'" >> ~/.bashrc; fi
+if ! grep -qs "alias cat='batcat'" "$TARGET_HOME/.bashrc"; then echo "alias cat='batcat'" >> "$TARGET_HOME/.bashrc"; fi
 
 
 echo -e "${c}speedtest-cli - Command line interface for testing internet bandwidth using speedtest.net"; $r
-sudo apt install speedtest-cli -y
+install speedtest-cli
 
 
 echo -e "${c}terminator - multiple GNOME terminals in one window."; $r
-sudo apt install terminator -y
+install terminator
 
 echo -e "${c}tmux - terminal multiplexer"; $r
-sudo apt install tmux -y
+install tmux
 
 
 echo -e "${c}gdu - Fast disk usage analyzer with console interface written in Go."; $r
-sudo add-apt-repository ppa:daniel-milde/gdu -y
-sudo apt-get update
-sudo apt-get install gdu -y
+install gdu
 
 
 echo -e "${c}wget - GNU Wget is a free software package for retrieving files using HTTP, HTTPS, FTP and FTPS, the most widely used Internet protocols."; $r
-sudo apt-get install wget -y
+install wget
 
 
 echo -e "${c}google chrome - Cross-platform web browser developed by Google."; $r
-cd /home/anantha/Downloads
-wget https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-sudo apt install google-chrome-stable_current_amd64.deb
-rm -f google-chrome-stable_current_amd64.deb
-cd ~
+if [[ $(dpkg --print-architecture) == amd64 ]]; then
+    tmp=$(mktemp -d) && chmod 755 "$tmp"
+    if wget -O "$tmp/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb; then
+        install "$tmp/chrome.deb"
+    else
+        FAILED+=("google chrome (download)")
+    fi
+    rm -rf "$tmp"
+else
+    echo "Skipped: Google publishes this package for amd64 only."
+fi
 
 # Various utilities
 
 echo -e "${c}vlc - media player."; $r
-sudo apt install vlc -y
+install vlc
 
 # Final Upgrade and Update Command
 
 echo -e "${c}Updating and upgrading to finish post-install script."; $r
-sudo apt update
-sudo apt upgrade -y
+sudo apt-get update
+sudo apt-get upgrade -y
 echo -e "${c}Fixing broken installation."; $r
-sudo apt --fix-broken install -y
+sudo apt-get --fix-broken install -y
 
 # Installation complete.
 
+if (( ${#FAILED[@]} )); then
+    echo -e "${y}Finished, but these did not install:"
+    printf '  %s\n' "${FAILED[@]}"
+    echo "See $LOG_LOCATION/post-install-script.log"
+    exit 1
+fi
 echo -e "${c}All done! Please reboot the computer."
 
 # END OF SCRIPT
